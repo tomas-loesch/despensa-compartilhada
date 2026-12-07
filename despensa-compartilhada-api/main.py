@@ -298,3 +298,53 @@ def listar_grupos_usuario(
         .filter(models.Membro_Grupo.usuario_id == usuario_atual.id)
         .all()
     )
+
+@app.put("/estoque/{grupo_id}/{produto_id}")
+def editar_produto_grupo(
+    grupo_id: int,
+    produto_id: int,
+    dados: schemas.ProdutoCreate,
+    db: Session = Depends(get_db),
+    usuario_atual: models.Usuario = Depends(get_usuario_atual)
+):
+    # Verifica se o usuário faz parte do grupo
+    membro_valido = db.query(models.Membro_Grupo).filter(
+        models.Membro_Grupo.grupo_id == grupo_id,
+        models.Membro_Grupo.usuario_id == usuario_atual.id
+    ).first()
+    if not membro_valido:
+        raise HTTPException(status_code=403, detail="Acesso negado a este grupo.")
+
+    produto = db.query(models.Produto).filter(models.Produto.id == produto_id).first()
+    if not produto:
+        raise HTTPException(status_code=404, detail="Produto não encontrado.")
+
+    produto.nome = dados.nome.strip()
+    db.commit()
+    db.refresh(produto)
+    return {"mensagem": "Produto atualizado!", "nome": produto.nome}
+
+@app.delete("/estoque/{grupo_id}/{produto_id}")
+def remover_produto_grupo(
+    grupo_id: int,
+    produto_id: int,
+    db: Session = Depends(get_db),
+    usuario_atual: models.Usuario = Depends(get_usuario_atual)
+):
+    membro_valido = db.query(models.Membro_Grupo).filter(
+        models.Membro_Grupo.grupo_id == grupo_id,
+        models.Membro_Grupo.usuario_id == usuario_atual.id
+    ).first()
+    if not membro_valido:
+        raise HTTPException(status_code=403, detail="Acesso negado a este grupo.")
+
+    item_estoque = db.query(models.Estoque).filter(
+        models.Estoque.grupo_id == grupo_id,
+        models.Estoque.produto_id == produto_id
+    ).first()
+    if not item_estoque:
+        raise HTTPException(status_code=404, detail="Item não encontrado neste grupo.")
+
+    db.delete(item_estoque)
+    db.commit()
+    return {"mensagem": "Produto removido da despensa!"}

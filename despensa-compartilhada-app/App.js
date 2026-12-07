@@ -12,7 +12,7 @@ import {
   Modal
 } from 'react-native';
 
-const API_URL = 'http://192.168.0.205:8000';
+const API_URL = 'http://192.168.0.40:8000';
 
 export default function App() {
   // Estados de Autenticação
@@ -35,6 +35,11 @@ export default function App() {
   const [tipoNovoGrupo, setTipoNovoGrupo] = useState('Compartilhado');
   const [modalConviteVisivel, setModalConviteVisivel] = useState(false);
   const [emailConvite, setEmailConvite] = useState('');
+
+  // Estados para o modal de editar/remover produto
+  const [modalEditarVisivel, setModalEditarVisivel] = useState(false);
+  const [produtoEditando, setProdutoEditando] = useState(null);
+  const [nomeEditando, setNomeEditando] = useState('');
 
   // --- FUNÇÕES DE AUTENTICAÇÃO ---
   const autenticar = async () => {
@@ -284,6 +289,79 @@ export default function App() {
     }
   };
 
+  const abrirModalEditar = (item) => {
+    setProdutoEditando(item);
+    setNomeEditando(item.nome);
+    setModalEditarVisivel(true);
+  };
+
+  const salvarEdicaoProduto = async () => {
+    const nomeLimpo = nomeEditando.trim();
+    if (!nomeLimpo || !produtoEditando || !grupoAtual) return;
+
+    try {
+      const resposta = await fetch(
+        `${API_URL}/estoque/${grupoAtual.id}/${produtoEditando.produto_id}`,
+        {
+          method: 'PUT',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({ nome: nomeLimpo }),
+        }
+      );
+
+      if (resposta.ok) {
+        setModalEditarVisivel(false);
+        carregarEstoque(grupoAtual.id);
+      } else {
+        const erro = await resposta.json();
+        Alert.alert("Erro", erro.detail || "Não foi possível editar o produto.");
+      }
+    } catch (erro) {
+      Alert.alert("Erro de Rede", "Não foi possível conectar à API.");
+    }
+  };
+
+  const confirmarRemocaoProduto = () => {
+    if (!produtoEditando || !grupoAtual) return;
+
+    Alert.alert(
+      "Remover Produto",
+      `Tem certeza que deseja remover "${produtoEditando.nome}" desta despensa?`,
+      [
+        { text: "Cancelar", style: "cancel" },
+        {
+          text: "Remover",
+          style: "destructive",
+          onPress: async () => {
+            try {
+              const resposta = await fetch(
+                `${API_URL}/estoque/${grupoAtual.id}/${produtoEditando.produto_id}`,
+                {
+                  method: 'DELETE',
+                  headers: { Authorization: `Bearer ${token}` },
+                }
+              );
+
+              if (resposta.ok) {
+                setModalEditarVisivel(false);
+                carregarEstoque(grupoAtual.id);
+              } else {
+                const erro = await resposta.json();
+                Alert.alert("Erro", erro.detail || "Não foi possível remover o produto.");
+              }
+            } catch (erro) {
+              Alert.alert("Erro de Rede", "Não foi possível conectar à API.");
+            }
+          },
+        },
+      ]
+    );
+  };
+
+
   // --- TELA DE LOGIN / CADASTRO ---
   if (!usuario) {
     return (
@@ -420,11 +498,13 @@ export default function App() {
         }
         renderItem={({ item }) => (
           <View style={styles.cardProduto}>
-            <View style={styles.infoProduto}>
+            <TouchableOpacity
+              style={styles.infoProduto}
+              onPress={() => abrirModalEditar(item)}
+            >
               <Text style={styles.nomeProduto}>{item.nome}</Text>
               <Text style={styles.qtdProduto}>Qtd: {item.quantidade}</Text>
-            </View>
-
+            </TouchableOpacity>
             <View style={styles.botoesItem}>
               <TouchableOpacity
                 style={[
@@ -530,6 +610,43 @@ export default function App() {
               <TouchableOpacity style={styles.botaoSalvar} onPress={convidarMembro}>
                 <Text style={styles.textoSalvar}>Convidar</Text>
               </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
+      {/* Modal para editar ou remover produto */}
+      <Modal visible={modalEditarVisivel} transparent animationType="fade">
+        <View style={styles.modalFundo}>
+          <View style={styles.modalCard}>
+            <Text style={styles.modalTitulo}>Editar Produto</Text>
+
+            <TextInput
+              style={styles.modalInput}
+              placeholder="Nome do produto"
+              value={nomeEditando}
+              onChangeText={setNomeEditando}
+            />
+
+            <View style={styles.modalAcoesEditar}>
+              <TouchableOpacity
+                style={styles.botaoRemover}
+                onPress={confirmarRemocaoProduto}
+              >
+                <Text style={styles.textoRemover}>Remover</Text>
+              </TouchableOpacity>
+
+              <View style={{ flexDirection: 'row', gap: 10 }}>
+                <TouchableOpacity
+                  style={styles.botaoCancelar}
+                  onPress={() => setModalEditarVisivel(false)}
+                >
+                  <Text style={styles.textoCancelar}>Cancelar</Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity style={styles.botaoSalvar} onPress={salvarEdicaoProduto}>
+                  <Text style={styles.textoSalvar}>Salvar</Text>
+                </TouchableOpacity>
+              </View>
             </View>
           </View>
         </View>
@@ -698,4 +815,16 @@ const styles = StyleSheet.create({
     borderRadius: 8,
   },
   textoSalvar: { color: '#fff', fontWeight: 'bold', fontSize: 16 },
+  modalAcoesEditar: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  botaoRemover: {
+    paddingVertical: 10,
+    paddingHorizontal: 14,
+    borderRadius: 8,
+    backgroundColor: '#ffebee',
+  },
+  textoRemover: { color: '#ff5252', fontWeight: 'bold', fontSize: 15 },
 });

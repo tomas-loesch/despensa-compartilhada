@@ -1,0 +1,11 @@
+@"
+__pycache__/
+*.pyc
+.venv/
+venv/
+*.db
+*.sqlite3
+node_modules/
+.expo/
+.env
+"@ | Set-Content -Path .gitignore -Encoding UTF8

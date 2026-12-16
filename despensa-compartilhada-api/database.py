@@ -5,12 +5,13 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
-# Se existir DATABASE_URL no ambiente, usa PostgreSQL; senão, usa SQLite local
-SQLALCHEMY_DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./despensa.db")
+QLALCHEMY_DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./despensa.db")
 
-# Ajuste de compatibilidade para URLs antigas que começam com "postgres://"
+# Garante que o SQLAlchemy use o driver psycopg2 que já está instalado
 if SQLALCHEMY_DATABASE_URL.startswith("postgres://"):
-    SQLALCHEMY_DATABASE_URL = SQLALCHEMY_DATABASE_URL.replace("postgres://", "postgresql://", 1)
+    SQLALCHEMY_DATABASE_URL = SQLALCHEMY_DATABASE_URL.replace("postgres://", "postgresql+psycopg2://", 1)
+elif SQLALCHEMY_DATABASE_URL.startswith("postgresql://"):
+    SQLALCHEMY_DATABASE_URL = SQLALCHEMY_DATABASE_URL.replace("postgresql://", "postgresql+psycopg2://", 1)
 
 connect_args = {"check_same_thread": False} if SQLALCHEMY_DATABASE_URL.startswith("sqlite") else {}
 

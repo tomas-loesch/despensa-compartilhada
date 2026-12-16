@@ -14,7 +14,7 @@ import {
   ActivityIndicator
 } from 'react-native';
 
-const API_URL = 'http://192.168.0.205:8000';
+const API_URL = 'https://despensa-api-3o4p.onrender.com';
 
 export default function App() {
   // Estados de Autenticação
@@ -450,6 +450,7 @@ export default function App() {
             placeholder="Seu nome"
             value={nomeAuth}
             onChangeText={setNomeAuth}
+            placeholderTextColor="#888"
           />
         )}
 
@@ -460,6 +461,7 @@ export default function App() {
           autoCapitalize="none"
           value={emailAuth}
           onChangeText={setEmailAuth}
+          placeholderTextColor="#888"
         />
 
         <TextInput
@@ -468,6 +470,7 @@ export default function App() {
           secureTextEntry
           value={senhaAuth}
           onChangeText={setSenhaAuth}
+          placeholderTextColor="#888"
         />
 
         <TouchableOpacity style={styles.authBotao} onPress={autenticar}>
@@ -557,6 +560,7 @@ export default function App() {
           placeholder="Novo produto (ex: Leite, Café)..."
           value={novoProduto}
           onChangeText={setNovoProduto}
+          placeholderTextColor="#888"
         />
         <TouchableOpacity style={styles.botaoAdicionar} onPress={adicionarNovoProduto}>
           <Text style={styles.textoBotaoAdicionar}>Add</Text>
@@ -624,6 +628,7 @@ export default function App() {
               placeholder="Nome (ex: Meu Quarto, Casa)"
               value={nomeNovoGrupo}
               onChangeText={setNomeNovoGrupo}
+              placeholderTextColor="#888"
             />
 
             <View style={styles.seletorTipo}>
@@ -676,6 +681,7 @@ export default function App() {
               autoCapitalize="none"
               value={emailConvite}
               onChangeText={setEmailConvite}
+              placeholderTextColor="#888"
             />
 
             <View style={styles.modalAcoes}>
@@ -704,6 +710,7 @@ export default function App() {
               placeholder="Nome do produto"
               value={nomeEditando}
               onChangeText={setNomeEditando}
+              placeholderTextColor="#888"
             />
 
             <View style={styles.modalAcoesEditar}>
@@ -801,6 +808,7 @@ const styles = StyleSheet.create({
     fontSize: 16,
     marginBottom: 12,
     elevation: 1,
+    color: '#333',
   },
   authBotao: {
     backgroundColor: '#2196f3',
@@ -868,6 +876,7 @@ const styles = StyleSheet.create({
     borderRadius: 8,
     fontSize: 16,
     elevation: 1,
+    color: '#333',
   },
   botaoAdicionar: {
     backgroundColor: '#2196f3',
@@ -920,6 +929,7 @@ const styles = StyleSheet.create({
     padding: 12,
     fontSize: 16,
     marginBottom: 15,
+    color: '#333',
   },
   seletorTipo: { flexDirection: 'row', gap: 10, marginBottom: 20 },
   botaoTipo: {

@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   StyleSheet,
   Text,
@@ -9,15 +10,17 @@ import {
   TextInput,
   Keyboard,
   ScrollView,
-  Modal
+  Modal,
+  ActivityIndicator
 } from 'react-native';
 
-const API_URL = 'http://192.168.0.40:8000';
+const API_URL = 'http://192.168.0.205:8000';
 
 export default function App() {
   // Estados de Autenticação
   const [usuario, setUsuario] = useState(null);
   const [token, setToken] = useState(null);
+  const [carregandoSessao, setCarregandoSessao] = useState(true);
   const [modoCadastro, setModoCadastro] = useState(false);
   const [nomeAuth, setNomeAuth] = useState('');
   const [emailAuth, setEmailAuth] = useState('');
@@ -40,6 +43,30 @@ export default function App() {
   const [modalEditarVisivel, setModalEditarVisivel] = useState(false);
   const [produtoEditando, setProdutoEditando] = useState(null);
   const [nomeEditando, setNomeEditando] = useState('');
+
+  // Estados para o modal de histórico
+  const [modalHistoricoVisivel, setModalHistoricoVisivel] = useState(false);
+  const [historico, setHistorico] = useState([]);
+
+  useEffect(() => {
+    const carregarSessaoSalva = async () => {
+      try {
+        const tokenSalvo = await AsyncStorage.getItem('@despensa_token');
+        const usuarioSalvo = await AsyncStorage.getItem('@despensa_usuario');
+
+        if (tokenSalvo && usuarioSalvo) {
+          setToken(tokenSalvo);
+          setUsuario(JSON.parse(usuarioSalvo));
+        }
+      } catch (erro) {
+        console.error("Erro ao restaurar sessão:", erro);
+      } finally {
+        setCarregandoSessao(false);
+      }
+    };
+
+    carregarSessaoSalva();
+  }, []);
 
   // --- FUNÇÕES DE AUTENTICAÇÃO ---
   const autenticar = async () => {
@@ -83,6 +110,9 @@ export default function App() {
 
       if (respLogin.ok) {
         const dados = await respLogin.json();
+        await AsyncStorage.setItem('@despensa_token', dados.access_token);
+        await AsyncStorage.setItem('@despensa_usuario', JSON.stringify(dados.usuario));
+
         setToken(dados.access_token);
         setUsuario(dados.usuario);
         setSenhaAuth('');
@@ -96,7 +126,12 @@ export default function App() {
     }
   };
 
-  const fazerLogout = () => {
+  const fazerLogout = async () => {
+    try {
+      await AsyncStorage.multiRemove(['@despensa_token', '@despensa_usuario']);
+    } catch (erro) {
+      console.error("Erro ao limpar sessão:", erro);
+    }
     setUsuario(null);
     setToken(null);
     setGrupos([]);
@@ -361,8 +396,46 @@ export default function App() {
     );
   };
 
+  const abrirHistorico = async () => {
+    if (!grupoAtual) return;
+    try {
+      const resposta = await fetch(`${API_URL}/estoque/historico/${grupoAtual.id}`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+
+      if (resposta.ok) {
+        const dados = await resposta.json();
+        setHistorico(dados);
+        setModalHistoricoVisivel(true);
+      } else {
+        Alert.alert("Erro", "Não foi possível carregar o histórico.");
+      }
+    } catch (erro) {
+      Alert.alert("Erro de Rede", "Não foi possível conectar à API.");
+    }
+  };
+
+  const formatarDataHora = (dataIso) => {
+    const dataUtc = dataIso.endsWith('Z') ? dataIso : `${dataIso}Z`;
+    const data = new Date(dataUtc);
+    return data.toLocaleString('pt-BR', {
+      day: '2-digit',
+      month: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+  };
+
 
   // --- TELA DE LOGIN / CADASTRO ---
+  if (carregandoSessao) {
+    return (
+      <View style={styles.authContainer}>
+        <ActivityIndicator size="large" color="#2196f3" />
+      </View>
+    );
+  }
+
   if (!usuario) {
     return (
       <View style={styles.authContainer}>
@@ -441,6 +514,12 @@ export default function App() {
           <TouchableOpacity style={styles.botaoSair} onPress={fazerLogout}>
             <Text style={styles.textoSair}>Sair</Text>
           </TouchableOpacity>
+
+          {grupoAtual && (
+            <TouchableOpacity style={styles.botaoHistorico} onPress={abrirHistorico}>
+              <Text style={styles.textoHistorico}>Histórico</Text>
+            </TouchableOpacity>
+          )}
         </View>
       </View>
 
@@ -651,6 +730,55 @@ export default function App() {
           </View>
         </View>
       </Modal>
+
+      {/* Modal de Histórico de Movimentações */}
+      <Modal visible={modalHistoricoVisivel} transparent animationType="slide">
+        <View style={styles.modalFundo}>
+          <View style={[styles.modalCard, { maxHeight: '80%' }]}>
+            <View style={styles.modalHeaderHistorico}>
+              <Text style={styles.modalTitulo}>Histórico • {grupoAtual?.nome}</Text>
+              <TouchableOpacity onPress={() => setModalHistoricoVisivel(false)}>
+                <Text style={styles.textoFechar}>Fechar</Text>
+              </TouchableOpacity>
+            </View>
+
+            <FlatList
+              data={historico}
+              keyExtractor={(item) => item.id.toString()}
+              ListEmptyComponent={
+                <Text style={styles.vazio}>Nenhuma movimentação registrada ainda.</Text>
+              }
+              renderItem={({ item }) => {
+                const positivo = item.quantidade_alterada > 0;
+                return (
+                  <View style={styles.itemHistorico}>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.produtoHistorico}>{item.produto_nome}</Text>
+                      <Text style={styles.detalheHistorico}>
+                        {item.usuario_nome} • {formatarDataHora(item.data_hora)}
+                      </Text>
+                    </View>
+
+                    <View style={{ alignItems: 'flex-end' }}>
+                      <Text
+                        style={[
+                          styles.deltaHistorico,
+                          { color: positivo ? '#4caf50' : '#ff5252' },
+                        ]}
+                      >
+                        {positivo ? `+${item.quantidade_alterada}` : item.quantidade_alterada}
+                      </Text>
+                      <Text style={styles.saldoHistorico}>
+                        Saldo: {item.quantidade_resultante}
+                      </Text>
+                    </View>
+                  </View>
+                );
+              }}
+            />
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -827,4 +955,31 @@ const styles = StyleSheet.create({
     backgroundColor: '#ffebee',
   },
   textoRemover: { color: '#ff5252', fontWeight: 'bold', fontSize: 15 },
+
+  botaoHistorico: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 8,
+    backgroundColor: '#ede7f6',
+  },
+  textoHistorico: { color: '#5e35b1', fontWeight: 'bold', fontSize: 13 },
+  modalHeaderHistorico: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 10,
+  },
+  textoFechar: { color: '#2196f3', fontWeight: 'bold', fontSize: 15 },
+  itemHistorico: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingVertical: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: '#eee',
+  },
+  produtoHistorico: { fontSize: 16, fontWeight: 'bold', color: '#333' },
+  detalheHistorico: { fontSize: 12, color: '#777', marginTop: 2 },
+  deltaHistorico: { fontSize: 16, fontWeight: 'bold' },
+  saldoHistorico: { fontSize: 12, color: '#888', marginTop: 2 },
 });

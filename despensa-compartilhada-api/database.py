@@ -5,7 +5,7 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
-QLALCHEMY_DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./despensa.db")
+SQLALCHEMY_DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./despensa.db")
 
 # Garante que o SQLAlchemy use o driver psycopg2 que já está instalado
 if SQLALCHEMY_DATABASE_URL.startswith("postgres://"):

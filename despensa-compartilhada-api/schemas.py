@@ -57,9 +57,8 @@ class MovimentoEstoque(BaseModel):
 
 class TransacaoResponse(BaseModel):
     id: int
-    grupo_id: int
-    produto_id: int
-    usuario_id: int
+    produto_nome: str
+    usuario_nome: str
     quantidade_alterada: int
     quantidade_resultante: int
     data_hora: datetime.datetime

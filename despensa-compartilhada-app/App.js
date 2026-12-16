@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   StyleSheet,
   Text,
@@ -9,7 +10,8 @@ import {
   TextInput,
   Keyboard,
   ScrollView,
-  Modal
+  Modal,
+  ActivityIndicator
 } from 'react-native';
 
 const API_URL = 'http://192.168.0.205:8000';
@@ -18,6 +20,7 @@ export default function App() {
   // Estados de Autenticação
   const [usuario, setUsuario] = useState(null);
   const [token, setToken] = useState(null);
+  const [carregandoSessao, setCarregandoSessao] = useState(true);
   const [modoCadastro, setModoCadastro] = useState(false);
   const [nomeAuth, setNomeAuth] = useState('');
   const [emailAuth, setEmailAuth] = useState('');
@@ -35,6 +38,35 @@ export default function App() {
   const [tipoNovoGrupo, setTipoNovoGrupo] = useState('Compartilhado');
   const [modalConviteVisivel, setModalConviteVisivel] = useState(false);
   const [emailConvite, setEmailConvite] = useState('');
+
+  // Estados para o modal de editar/remover produto
+  const [modalEditarVisivel, setModalEditarVisivel] = useState(false);
+  const [produtoEditando, setProdutoEditando] = useState(null);
+  const [nomeEditando, setNomeEditando] = useState('');
+
+  // Estados para o modal de histórico
+  const [modalHistoricoVisivel, setModalHistoricoVisivel] = useState(false);
+  const [historico, setHistorico] = useState([]);
+
+  useEffect(() => {
+    const carregarSessaoSalva = async () => {
+      try {
+        const tokenSalvo = await AsyncStorage.getItem('@despensa_token');
+        const usuarioSalvo = await AsyncStorage.getItem('@despensa_usuario');
+
+        if (tokenSalvo && usuarioSalvo) {
+          setToken(tokenSalvo);
+          setUsuario(JSON.parse(usuarioSalvo));
+        }
+      } catch (erro) {
+        console.error("Erro ao restaurar sessão:", erro);
+      } finally {
+        setCarregandoSessao(false);
+      }
+    };
+
+    carregarSessaoSalva();
+  }, []);
 
   // --- FUNÇÕES DE AUTENTICAÇÃO ---
   const autenticar = async () => {
@@ -78,6 +110,9 @@ export default function App() {
 
       if (respLogin.ok) {
         const dados = await respLogin.json();
+        await AsyncStorage.setItem('@despensa_token', dados.access_token);
+        await AsyncStorage.setItem('@despensa_usuario', JSON.stringify(dados.usuario));
+
         setToken(dados.access_token);
         setUsuario(dados.usuario);
         setSenhaAuth('');
@@ -91,7 +126,12 @@ export default function App() {
     }
   };
 
-  const fazerLogout = () => {
+  const fazerLogout = async () => {
+    try {
+      await AsyncStorage.multiRemove(['@despensa_token', '@despensa_usuario']);
+    } catch (erro) {
+      console.error("Erro ao limpar sessão:", erro);
+    }
     setUsuario(null);
     setToken(null);
     setGrupos([]);
@@ -284,7 +324,118 @@ export default function App() {
     }
   };
 
+  const abrirModalEditar = (item) => {
+    setProdutoEditando(item);
+    setNomeEditando(item.nome);
+    setModalEditarVisivel(true);
+  };
+
+  const salvarEdicaoProduto = async () => {
+    const nomeLimpo = nomeEditando.trim();
+    if (!nomeLimpo || !produtoEditando || !grupoAtual) return;
+
+    try {
+      const resposta = await fetch(
+        `${API_URL}/estoque/${grupoAtual.id}/${produtoEditando.produto_id}`,
+        {
+          method: 'PUT',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({ nome: nomeLimpo }),
+        }
+      );
+
+      if (resposta.ok) {
+        setModalEditarVisivel(false);
+        carregarEstoque(grupoAtual.id);
+      } else {
+        const erro = await resposta.json();
+        Alert.alert("Erro", erro.detail || "Não foi possível editar o produto.");
+      }
+    } catch (erro) {
+      Alert.alert("Erro de Rede", "Não foi possível conectar à API.");
+    }
+  };
+
+  const confirmarRemocaoProduto = () => {
+    if (!produtoEditando || !grupoAtual) return;
+
+    Alert.alert(
+      "Remover Produto",
+      `Tem certeza que deseja remover "${produtoEditando.nome}" desta despensa?`,
+      [
+        { text: "Cancelar", style: "cancel" },
+        {
+          text: "Remover",
+          style: "destructive",
+          onPress: async () => {
+            try {
+              const resposta = await fetch(
+                `${API_URL}/estoque/${grupoAtual.id}/${produtoEditando.produto_id}`,
+                {
+                  method: 'DELETE',
+                  headers: { Authorization: `Bearer ${token}` },
+                }
+              );
+
+              if (resposta.ok) {
+                setModalEditarVisivel(false);
+                carregarEstoque(grupoAtual.id);
+              } else {
+                const erro = await resposta.json();
+                Alert.alert("Erro", erro.detail || "Não foi possível remover o produto.");
+              }
+            } catch (erro) {
+              Alert.alert("Erro de Rede", "Não foi possível conectar à API.");
+            }
+          },
+        },
+      ]
+    );
+  };
+
+  const abrirHistorico = async () => {
+    if (!grupoAtual) return;
+    try {
+      const resposta = await fetch(`${API_URL}/estoque/historico/${grupoAtual.id}`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+
+      if (resposta.ok) {
+        const dados = await resposta.json();
+        setHistorico(dados);
+        setModalHistoricoVisivel(true);
+      } else {
+        Alert.alert("Erro", "Não foi possível carregar o histórico.");
+      }
+    } catch (erro) {
+      Alert.alert("Erro de Rede", "Não foi possível conectar à API.");
+    }
+  };
+
+  const formatarDataHora = (dataIso) => {
+    const dataUtc = dataIso.endsWith('Z') ? dataIso : `${dataIso}Z`;
+    const data = new Date(dataUtc);
+    return data.toLocaleString('pt-BR', {
+      day: '2-digit',
+      month: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+  };
+
+
   // --- TELA DE LOGIN / CADASTRO ---
+  if (carregandoSessao) {
+    return (
+      <View style={styles.authContainer}>
+        <ActivityIndicator size="large" color="#2196f3" />
+      </View>
+    );
+  }
+
   if (!usuario) {
     return (
       <View style={styles.authContainer}>
@@ -363,6 +514,12 @@ export default function App() {
           <TouchableOpacity style={styles.botaoSair} onPress={fazerLogout}>
             <Text style={styles.textoSair}>Sair</Text>
           </TouchableOpacity>
+
+          {grupoAtual && (
+            <TouchableOpacity style={styles.botaoHistorico} onPress={abrirHistorico}>
+              <Text style={styles.textoHistorico}>Histórico</Text>
+            </TouchableOpacity>
+          )}
         </View>
       </View>
 
@@ -420,11 +577,13 @@ export default function App() {
         }
         renderItem={({ item }) => (
           <View style={styles.cardProduto}>
-            <View style={styles.infoProduto}>
+            <TouchableOpacity
+              style={styles.infoProduto}
+              onPress={() => abrirModalEditar(item)}
+            >
               <Text style={styles.nomeProduto}>{item.nome}</Text>
               <Text style={styles.qtdProduto}>Qtd: {item.quantidade}</Text>
-            </View>
-
+            </TouchableOpacity>
             <View style={styles.botoesItem}>
               <TouchableOpacity
                 style={[
@@ -531,6 +690,92 @@ export default function App() {
                 <Text style={styles.textoSalvar}>Convidar</Text>
               </TouchableOpacity>
             </View>
+          </View>
+        </View>
+      </Modal>
+      {/* Modal para editar ou remover produto */}
+      <Modal visible={modalEditarVisivel} transparent animationType="fade">
+        <View style={styles.modalFundo}>
+          <View style={styles.modalCard}>
+            <Text style={styles.modalTitulo}>Editar Produto</Text>
+
+            <TextInput
+              style={styles.modalInput}
+              placeholder="Nome do produto"
+              value={nomeEditando}
+              onChangeText={setNomeEditando}
+            />
+
+            <View style={styles.modalAcoesEditar}>
+              <TouchableOpacity
+                style={styles.botaoRemover}
+                onPress={confirmarRemocaoProduto}
+              >
+                <Text style={styles.textoRemover}>Remover</Text>
+              </TouchableOpacity>
+
+              <View style={{ flexDirection: 'row', gap: 10 }}>
+                <TouchableOpacity
+                  style={styles.botaoCancelar}
+                  onPress={() => setModalEditarVisivel(false)}
+                >
+                  <Text style={styles.textoCancelar}>Cancelar</Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity style={styles.botaoSalvar} onPress={salvarEdicaoProduto}>
+                  <Text style={styles.textoSalvar}>Salvar</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Modal de Histórico de Movimentações */}
+      <Modal visible={modalHistoricoVisivel} transparent animationType="slide">
+        <View style={styles.modalFundo}>
+          <View style={[styles.modalCard, { maxHeight: '80%' }]}>
+            <View style={styles.modalHeaderHistorico}>
+              <Text style={styles.modalTitulo}>Histórico • {grupoAtual?.nome}</Text>
+              <TouchableOpacity onPress={() => setModalHistoricoVisivel(false)}>
+                <Text style={styles.textoFechar}>Fechar</Text>
+              </TouchableOpacity>
+            </View>
+
+            <FlatList
+              data={historico}
+              keyExtractor={(item) => item.id.toString()}
+              ListEmptyComponent={
+                <Text style={styles.vazio}>Nenhuma movimentação registrada ainda.</Text>
+              }
+              renderItem={({ item }) => {
+                const positivo = item.quantidade_alterada > 0;
+                return (
+                  <View style={styles.itemHistorico}>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.produtoHistorico}>{item.produto_nome}</Text>
+                      <Text style={styles.detalheHistorico}>
+                        {item.usuario_nome} • {formatarDataHora(item.data_hora)}
+                      </Text>
+                    </View>
+
+                    <View style={{ alignItems: 'flex-end' }}>
+                      <Text
+                        style={[
+                          styles.deltaHistorico,
+                          { color: positivo ? '#4caf50' : '#ff5252' },
+                        ]}
+                      >
+                        {positivo ? `+${item.quantidade_alterada}` : item.quantidade_alterada}
+                      </Text>
+                      <Text style={styles.saldoHistorico}>
+                        Saldo: {item.quantidade_resultante}
+                      </Text>
+                    </View>
+                  </View>
+                );
+              }}
+            />
           </View>
         </View>
       </Modal>
@@ -698,4 +943,43 @@ const styles = StyleSheet.create({
     borderRadius: 8,
   },
   textoSalvar: { color: '#fff', fontWeight: 'bold', fontSize: 16 },
+  modalAcoesEditar: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  botaoRemover: {
+    paddingVertical: 10,
+    paddingHorizontal: 14,
+    borderRadius: 8,
+    backgroundColor: '#ffebee',
+  },
+  textoRemover: { color: '#ff5252', fontWeight: 'bold', fontSize: 15 },
+
+  botaoHistorico: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 8,
+    backgroundColor: '#ede7f6',
+  },
+  textoHistorico: { color: '#5e35b1', fontWeight: 'bold', fontSize: 13 },
+  modalHeaderHistorico: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 10,
+  },
+  textoFechar: { color: '#2196f3', fontWeight: 'bold', fontSize: 15 },
+  itemHistorico: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingVertical: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: '#eee',
+  },
+  produtoHistorico: { fontSize: 16, fontWeight: 'bold', color: '#333' },
+  detalheHistorico: { fontSize: 12, color: '#777', marginTop: 2 },
+  deltaHistorico: { fontSize: 16, fontWeight: 'bold' },
+  saldoHistorico: { fontSize: 12, color: '#888', marginTop: 2 },
 });

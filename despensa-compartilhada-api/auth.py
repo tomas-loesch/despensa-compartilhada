@@ -1,8 +1,12 @@
 import bcrypt
 import jwt
 from datetime import datetime, timedelta, timezone
+import os
+from dotenv import load_dotenv
 
-SECRET_KEY = "chave-super-secreta-troque-em-producao"
+load_dotenv()
+
+SECRET_KEY = os.getenv("SECRET_KEY", "chave-local-de-desenvolvimento")
 ALGORITHM = "HS256"
 ACCESS_TOKEN_EXPIRE_HOURS = 24 * 7  # Token válido por 7 dias
 

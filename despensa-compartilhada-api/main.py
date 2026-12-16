@@ -238,9 +238,34 @@ def ver_historico(
     if not membro_valido:
         raise HTTPException(status_code=403, detail="Acesso negado a este grupo.")
 
-    return db.query(models.Transacao).filter(
-        models.Transacao.grupo_id == grupo_id
-    ).order_by(models.Transacao.data_hora.desc()).all()
+    resultados = (
+        db.query(
+            models.Transacao.id,
+            models.Produto.nome.label("produto_nome"),
+            models.Usuario.nome.label("usuario_nome"),
+            models.Transacao.quantidade_alterada,
+            models.Transacao.quantidade_resultante,
+            models.Transacao.data_hora,
+        )
+        .join(models.Produto, models.Transacao.produto_id == models.Produto.id)
+        .join(models.Usuario, models.Transacao.usuario_id == models.Usuario.id)
+        .filter(models.Transacao.grupo_id == grupo_id)
+        .order_by(models.Transacao.data_hora.desc())
+        .limit(50)
+        .all()
+    )
+
+    return [
+        {
+            "id": r.id,
+            "produto_nome": r.produto_nome,
+            "usuario_nome": r.usuario_nome,
+            "quantidade_alterada": r.quantidade_alterada,
+            "quantidade_resultante": r.quantidade_resultante,
+            "data_hora": r.data_hora,
+        }
+        for r in resultados
+    ]
 
 @app.get("/estoque/{grupo_id}/{produto_id}")
 def ver_estoque_item(grupo_id: int, produto_id: int, db: Session = Depends(get_db)):
